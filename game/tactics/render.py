@@ -1,0 +1,111 @@
+import arcade
+from typing import List, Tuple
+from .hex import axial_to_pixel, hex_corners, pixel_to_axial
+from ..config import (
+    HEX, BOARD_W, BOARD_H, board_origin, grid_bbox,
+    INFO_Y, TURN_PANEL_CX, TURN_PANEL_CY, TURN_PANEL_W, TURN_PANEL_H,
+    TURN_CARD_W, TURN_CARD_H, TURN_CARD_GAP
+)
+
+class TacticsRenderer:
+    def __init__(self):
+        self.origin = board_origin()
+        self.bbox = grid_bbox(self.origin)  # debugnak jó
+        self.info_text = arcade.Text("", 10, INFO_Y, arcade.color.WHITE, 14)
+        self.turn_preview: List[Tuple[str,str]] = []
+
+    def screen_to_ax(self, x: float, y: float):
+        # pixel_to_axial már cube-round-ot használ → pontos
+        q, r = pixel_to_axial(x - self.origin[0], y - self.origin[1], HEX)
+        # clamp a táblára
+        q = max(0, min(BOARD_W-1, q))
+        r = max(0, min(BOARD_H-1, r))
+        return (q, r), True
+
+    def draw_grid(self):
+        for q in range(BOARD_W):
+            for r in range(BOARD_H):
+                cx, cy = axial_to_pixel(q, r, HEX)
+                cx += self.origin[0]; cy += self.origin[1]
+                pts = hex_corners(cx, cy, HEX-1)
+                arcade.draw_polygon_outline(pts, arcade.color.GRAY_BLUE, 1.0)
+
+    def draw_obstacles(self, obstacles):
+        for h in obstacles:
+            cx, cy = axial_to_pixel(h[0], h[1], HEX)
+            cx += self.origin[0]; cy += self.origin[1]
+            pts = hex_corners(cx, cy, HEX-2)
+            arcade.draw_polygon_filled(pts, (40, 40, 50, 220))
+            arcade.draw_polygon_outline(pts, arcade.color.BLACK, 1.0)
+
+    def draw_reach(self, reachable):
+        for ax in reachable:
+            cx, cy = axial_to_pixel(ax[0], ax[1], HEX)
+            cx += self.origin[0]; cy += self.origin[1]
+            pts = hex_corners(cx, cy, HEX-2)
+            arcade.draw_polygon_filled(pts, (60, 120, 180, 70))
+
+    def draw_units(self, units):
+        for u in units:
+            if u.stack.count <= 0: continue
+            cx, cy = axial_to_pixel(u.pos[0], u.pos[1], HEX)
+            cx += self.origin[0]; cy += self.origin[1]
+            pts = hex_corners(cx, cy, HEX-6)
+            col = arcade.color.SKY_BLUE if u.side=="player" else arcade.color.PALE_VIOLET_RED
+            if u.defending: col = (col[0], min(255, col[1]+40), col[2])
+            arcade.draw_polygon_filled(pts, col)
+            arcade.draw_polygon_outline(pts, arcade.color.BLACK, 1.5)
+            # feliratok (egyszerű draw_text; később cache-elhető)
+            arcade.draw_text(u.stack.unit_id, cx-20, cy+2, arcade.color.WHITE, 12)
+            arcade.draw_text(str(u.stack.count), cx-6,  cy-16, arcade.color.YELLOW, 12)
+
+    def draw_selection(self, current):
+        if not current or current.stack.count <= 0: return
+        cx, cy = axial_to_pixel(current.pos[0], current.pos[1], HEX)
+        cx += self.origin[0]; cy += self.origin[1]
+        pts = hex_corners(cx, cy, HEX-3)
+        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 3.0)
+
+    def draw_hover(self, hover_ax):
+        if not hover_ax: return
+        cx, cy = axial_to_pixel(hover_ax[0], hover_ax[1], HEX)
+        cx += self.origin[0]; cy += self.origin[1]
+        pts = hex_corners(cx, cy, HEX-1)
+        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 2.0)
+
+    def draw_turn_panel(self):
+        cx, cy = TURN_PANEL_CX, TURN_PANEL_CY
+        w, h  = TURN_PANEL_W, TURN_PANEL_H
+        left, bottom = cx - w/2, cy - h/2
+        arcade.draw_lbwh_rectangle_filled(left, bottom, w, h, (20, 20, 30, 180))
+        arcade.draw_lbwh_rectangle_outline(left, bottom, w, h, arcade.color.BLACK, 1)
+        arcade.draw_text("Turn order:", left + 5, bottom + h - 22, arcade.color.WHITE, 12)
+        x = 110
+        for (label, side) in self.turn_preview[:6]:
+            lw, lh = TURN_CARD_W, TURN_CARD_H
+            left2, bottom2 = x - lw/2, cy - lh/2
+            color = arcade.color.SKY_BLUE if side=="player" else arcade.color.PALE_VIOLET_RED
+            arcade.draw_lbwh_rectangle_filled(left2, bottom2, lw, lh, (*color[:3], 160))
+            arcade.draw_lbwh_rectangle_outline(left2, bottom2, lw, lh, arcade.color.BLACK, 1)
+            arcade.draw_text(label, left2 + 6, bottom2 + 9, arcade.color.WHITE, 10)
+            x += TURN_CARD_GAP
+
+    def draw_info(self, text: str):
+        self.info_text.text = text
+        self.info_text.draw()
+
+    def draw_floaters(self, floaters):
+        for f in floaters:
+            arcade.draw_text(f.text, f.x, f.y, arcade.color.ORANGE_RED, 12, anchor_x="center", anchor_y="center")
+
+    def draw_all(self, state, info_text, turn_preview):
+        self.turn_preview = turn_preview
+        self.draw_grid()
+        self.draw_obstacles(state.obstacles)
+        self.draw_reach(state.reachable)
+        self.draw_units(state.units)
+        self.draw_selection(state.current)
+        self.draw_hover(state.hover_ax)
+        self.draw_turn_panel()
+        self.draw_info(info_text)
+        self.draw_floaters(state.floaters)

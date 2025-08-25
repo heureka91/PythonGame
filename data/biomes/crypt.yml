@@ -1,0 +1,8 @@
+palette: gray
+room_weights:
+  hall: 0.6
+  lair: 0.2
+  workshop: 0.2
+encounters:
+  - skeleton: {min: 8, max: 14}
+  - wraith:   {min: 1, max: 3}

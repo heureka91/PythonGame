@@ -1,0 +1,9 @@
+# Alap játék- és adatkezelés
+arcade
+pyyaml
+numpy
+
+# Dev / teszt
+pytest
+black
+ruff
