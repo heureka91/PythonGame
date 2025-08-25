@@ -1,6 +1,6 @@
 import arcade, random
 from ..core.scene import Scene
-from ..config import HEX, BOARD_W, BOARD_H, ALLOW_SELECT_ANY_PLAYER
+from ..config import HEX, BOARD_W, BOARD_H, ALLOW_SELECT_ANY_PLAYER, DEFENDING_DEFENSE_BONUS, DEFENDING_DAMAGE_MULTIPLIER
 from .hex import neighbors, in_bounds, bfs_reachable, hex_distance, los_clear, axial_to_pixel
 from .model import BattleState, UnitOnBoard, Stack, Floater
 from .logic import calculate_combat_outcome
@@ -96,8 +96,10 @@ class TacticsDemoScene(Scene):
             self._capture_and_save()
             self._info_text = "GYŐZELEM! (R újraindít)"
             return
+            return
         if not any(u.side=="player" for u in s.units):
             self._info_text = "VERESÉG! (R újraindít)"
+            return
             return
 
         # kör sor léptetése
@@ -140,16 +142,16 @@ class TacticsDemoScene(Scene):
         self.state.floaters.append(Floater(txt, cx, cy + 6))
 
     def _resolve_attack(self, att: UnitOnBoard, dfn: UnitOnBoard, melee: bool):
-        dfn_df_bonus = 5 if dfn.defending else 0
-        dmg_mult = 0.5 if dfn.defending else 1.0
+        dfn_df_bonus = DEFENDING_DEFENSE_BONUS if dfn.defending else 0
+        dmg_mult = DEFENDING_DAMAGE_MULTIPLIER if dfn.defending else 1.0
         if not melee: att.stack.ranged = True
         dmg, ret, _, _ = calculate_combat_outcome(self.state.rng, att.stack, dfn.stack,
                                                   dfn_df_bonus=dfn_df_bonus, dmg_mult_to_def=dmg_mult)
         if dmg > 0: self._push_floater(dfn.pos, f"-{dmg}", arcade.color.ORANGE_RED)
         if ret > 0: self._push_floater(att.pos, f"-{ret}", arcade.color.SKY_BLUE)
-
-    # --- Scene API ---
+# --- Scene API ---
     def on_draw(self):
+
         self.renderer.draw_all(self.state, self._info_text, self._turn_preview)
 
     def on_update(self, dt: float):
@@ -165,15 +167,21 @@ class TacticsDemoScene(Scene):
             action = take_turn(self.state)
             if action == "end":
                 self._end_turn()
-            else:
-                kind, payload = action
-                if kind == "move":
-                    self.state.current.pos = payload
-                elif kind == "melee":
-                    self._resolve_attack(self.state.current, payload, melee=True)
-                elif kind == "ranged":
-                    self._resolve_attack(self.state.current, payload, melee=False)
-                self._end_turn()
+                return
+
+            kind, payload = action
+            if kind == "move":
+                self.state.current.pos = payload
+                enemies = [u for u in self.state.units if u.side=="player" and u.is_alive()]
+                if enemies:
+                    target = min(enemies, key=lambda e: hex_distance(self.state.current.pos, e.pos))
+                    if target.pos in set(neighbors(self.state.current.pos)):
+                        self._resolve_attack(self.state.current, target, melee=True)
+            elif kind == "melee":
+                self._resolve_attack(self.state.current, payload, melee=True)
+            elif kind == "ranged":
+                self._resolve_attack(self.state.current, payload, melee=False)
+            self._end_turn()
 
     def on_mouse_motion(self, x, y, dx, dy):
         ax, _ = self.renderer.screen_to_ax(x, y)
@@ -234,7 +242,7 @@ class TacticsDemoScene(Scene):
                 # sor végére toljuk
                 if s.current in s.turn_queue:
                     s.turn_queue.append(s.turn_queue.pop(0))
-                    s.current = s.turn_queue[0]
+                    s.current = s.turn_queue[0] if s.turn_queue else None
                     self._compute_reachable(); self._update_ui()
             else:
                 s.last_msg = "[Már várt ebben a körben]"; self._update_ui()

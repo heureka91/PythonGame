@@ -27,6 +27,9 @@ class UnitOnBoard:
     defending: bool = False
     waited_round: int = -1      # egyszer / kör Wait
 
+    def is_alive(self) -> bool:
+        return self.stack.count > 0
+
 @dataclass
 class Floater:
     text: str

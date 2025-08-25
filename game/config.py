@@ -37,3 +37,7 @@ def grid_bbox(origin):
                 minx = min(minx, px); maxx = max(maxx, px)
                 miny = min(miny, py); maxy = max(maxy, py)
     return (minx, miny, maxx, maxy)
+
+# --- Combat tuning / constants ---
+DEFENDING_DEFENSE_BONUS = 5
+DEFENDING_DAMAGE_MULTIPLIER = 0.5

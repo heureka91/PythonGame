@@ -10,6 +10,7 @@ class App(arcade.Window):
 
     # Delegáljuk az eseményeket, de csak ha már van scene
     def on_draw(self):
+        self.clear()
         if self.scene:
             self.scene.on_draw()
 

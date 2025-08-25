@@ -1,0 +1,10 @@
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/venv.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/venv_install.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/run.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/pytest.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/fmt.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/lint.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/battle_demo.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/tactics_demo.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/edit_cache.dir
+/home/tibi91/dungeon_rts/build-mc/CMakeFiles/rebuild_cache.dir

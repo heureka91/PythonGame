@@ -1,6 +1,6 @@
 import arcade
 from typing import List, Tuple
-from .hex import axial_to_pixel, hex_corners, pixel_to_axial
+from .hex import axial_to_pixel, hex_corners, pixel_to_axial, axial_round, in_bounds
 from ..config import (
     HEX, BOARD_W, BOARD_H, board_origin, grid_bbox,
     INFO_Y, TURN_PANEL_CX, TURN_PANEL_CY, TURN_PANEL_W, TURN_PANEL_H,
@@ -10,16 +10,21 @@ from ..config import (
 class TacticsRenderer:
     def __init__(self):
         self.origin = board_origin()
-        self.bbox = grid_bbox(self.origin)  # debugnak jó
+        self.bbox = grid_bbox(self.origin)  # opcionális debug
         self.info_text = arcade.Text("", 10, INFO_Y, arcade.color.WHITE, 14)
         self.turn_preview: List[Tuple[str,str]] = []
 
     def screen_to_ax(self, x: float, y: float):
-        # pixel_to_axial már cube-round-ot használ → pontos
-        q, r = pixel_to_axial(x - self.origin[0], y - self.origin[1], HEX)
-        # clamp a táblára
-        q = max(0, min(BOARD_W-1, q))
-        r = max(0, min(BOARD_H-1, r))
+        # 1) relatív ablak-originhez
+        rx = x - self.origin[0]
+        ry = y - self.origin[1]
+        # 2) tört axial
+        qf, rf = pixel_to_axial(rx, ry, HEX)
+        # 3) pontos kerekítés cube-round-dal
+        q, r = axial_round(qf, rf)
+        # 4) clamp a pályára
+        q = max(0, min(BOARD_W - 1, q))
+        r = max(0, min(BOARD_H - 1, r))
         return (q, r), True
 
     def draw_grid(self):
@@ -39,11 +44,14 @@ class TacticsRenderer:
             arcade.draw_polygon_outline(pts, arcade.color.BLACK, 1.0)
 
     def draw_reach(self, reachable):
-        for ax in reachable:
-            cx, cy = axial_to_pixel(ax[0], ax[1], HEX)
+        """Draw reachable tiles filled, no outline."""
+        if not reachable:
+            return
+        for q, r in reachable:
+            cx, cy = axial_to_pixel(q, r, HEX)
             cx += self.origin[0]; cy += self.origin[1]
             pts = hex_corners(cx, cy, HEX-2)
-            arcade.draw_polygon_filled(pts, (60, 120, 180, 70))
+            arcade.draw_polygon_filled(pts, (255, 215, 0, 64))  # GOLD alpha 64
 
     def draw_units(self, units):
         for u in units:
@@ -55,23 +63,31 @@ class TacticsRenderer:
             if u.defending: col = (col[0], min(255, col[1]+40), col[2])
             arcade.draw_polygon_filled(pts, col)
             arcade.draw_polygon_outline(pts, arcade.color.BLACK, 1.5)
-            # feliratok (egyszerű draw_text; később cache-elhető)
+            # feliratok
             arcade.draw_text(u.stack.unit_id, cx-20, cy+2, arcade.color.WHITE, 12)
             arcade.draw_text(str(u.stack.count), cx-6,  cy-16, arcade.color.YELLOW, 12)
 
     def draw_selection(self, current):
-        if not current or current.stack.count <= 0: return
-        cx, cy = axial_to_pixel(current.pos[0], current.pos[1], HEX)
+        """Draw thicker outline around currently selected unit."""
+        if not current or current.stack.count <= 0:
+            return
+        q, r = current.pos
+        cx, cy = axial_to_pixel(q, r, HEX)
         cx += self.origin[0]; cy += self.origin[1]
         pts = hex_corners(cx, cy, HEX-3)
-        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 3.0)
+        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 3)
 
     def draw_hover(self, hover_ax):
-        if not hover_ax: return
-        cx, cy = axial_to_pixel(hover_ax[0], hover_ax[1], HEX)
+        """Draw thin outline on hovered hex (only if in bounds)."""
+        if not hover_ax:
+            return
+        if not in_bounds(hover_ax, BOARD_W, BOARD_H):
+            return
+        q, r = hover_ax
+        cx, cy = axial_to_pixel(q, r, HEX)
         cx += self.origin[0]; cy += self.origin[1]
         pts = hex_corners(cx, cy, HEX-1)
-        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 2.0)
+        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 2)
 
     def draw_turn_panel(self):
         cx, cy = TURN_PANEL_CX, TURN_PANEL_CY
@@ -96,7 +112,8 @@ class TacticsRenderer:
 
     def draw_floaters(self, floaters):
         for f in floaters:
-            arcade.draw_text(f.text, f.x, f.y, arcade.color.ORANGE_RED, 12, anchor_x="center", anchor_y="center")
+            arcade.draw_text(f.text, f.x, f.y, arcade.color.ORANGE_RED, 12,
+                             anchor_x="center", anchor_y="center")
 
     def draw_all(self, state, info_text, turn_preview):
         self.turn_preview = turn_preview
