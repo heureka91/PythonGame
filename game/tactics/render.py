@@ -1,28 +1,28 @@
 import arcade
 from typing import List, Tuple
-from .hex import axial_to_pixel, hex_corners, pixel_to_axial, axial_round, in_bounds
+from .hex import axial_to_pixel, hex_corners, pixel_to_axial, in_bounds, axial_round
 from ..config import (
     HEX, BOARD_W, BOARD_H, board_origin, grid_bbox,
     INFO_Y, TURN_PANEL_CX, TURN_PANEL_CY, TURN_PANEL_W, TURN_PANEL_H,
     TURN_CARD_W, TURN_CARD_H, TURN_CARD_GAP
 )
+from .model import UnitOnBoard, BattleState, Floater
 
 class TacticsRenderer:
     def __init__(self):
         self.origin = board_origin()
-        self.bbox = grid_bbox(self.origin)  # opcionális debug
+        self.bbox = grid_bbox(self.origin)
         self.info_text = arcade.Text("", 10, INFO_Y, arcade.color.WHITE, 14)
         self.turn_preview: List[Tuple[str,str]] = []
+        # Gyorsítótár a dinamikus Text objektumoknak a jobb teljesítményért
+        self._unit_label_cache = {}
 
     def screen_to_ax(self, x: float, y: float):
-        # 1) relatív ablak-originhez
-        rx = x - self.origin[0]
-        ry = y - self.origin[1]
-        # 2) tört axial
-        qf, rf = pixel_to_axial(rx, ry, HEX)
-        # 3) pontos kerekítés cube-round-dal
-        q, r = axial_round(qf, rf)
-        # 4) clamp a pályára
+        """Converts screen pixel coordinates to integer axial grid coordinates."""
+        relative_x = x - self.origin[0]
+        relative_y = y - self.origin[1]
+        q_float, r_float = pixel_to_axial(relative_x, relative_y, HEX)
+        q, r = axial_round(q_float, r_float)
         q = max(0, min(BOARD_W - 1, q))
         r = max(0, min(BOARD_H - 1, r))
         return (q, r), True
@@ -44,50 +44,64 @@ class TacticsRenderer:
             arcade.draw_polygon_outline(pts, arcade.color.BLACK, 1.0)
 
     def draw_reach(self, reachable):
-        """Draw reachable tiles filled, no outline."""
-        if not reachable:
-            return
-        for q, r in reachable:
-            cx, cy = axial_to_pixel(q, r, HEX)
+        for ax in reachable:
+            cx, cy = axial_to_pixel(ax[0], ax[1], HEX)
             cx += self.origin[0]; cy += self.origin[1]
             pts = hex_corners(cx, cy, HEX-2)
-            arcade.draw_polygon_filled(pts, (255, 215, 0, 64))  # GOLD alpha 64
+            arcade.draw_polygon_filled(pts, (60, 120, 180, 70))
 
-    def draw_units(self, units):
+    def draw_units(self, units: List[UnitOnBoard]):
+        alive_unit_ids = {id(u) for u in units if u.is_alive()}
+        dead_ids_in_cache = set(self._unit_label_cache.keys()) - alive_unit_ids
+        for unit_id in dead_ids_in_cache:
+            del self._unit_label_cache[unit_id]
+
         for u in units:
-            if u.stack.count <= 0: continue
+            if not u.is_alive(): continue
+
+            unit_id = id(u)
             cx, cy = axial_to_pixel(u.pos[0], u.pos[1], HEX)
             cx += self.origin[0]; cy += self.origin[1]
+            
             pts = hex_corners(cx, cy, HEX-6)
             col = arcade.color.SKY_BLUE if u.side=="player" else arcade.color.PALE_VIOLET_RED
             if u.defending: col = (col[0], min(255, col[1]+40), col[2])
             arcade.draw_polygon_filled(pts, col)
             arcade.draw_polygon_outline(pts, arcade.color.BLACK, 1.5)
-            # feliratok
-            arcade.draw_text(u.stack.unit_id, cx-20, cy+2, arcade.color.WHITE, 12)
-            arcade.draw_text(str(u.stack.count), cx-6,  cy-16, arcade.color.YELLOW, 12)
 
-    def draw_selection(self, current):
-        """Draw thicker outline around currently selected unit."""
-        if not current or current.stack.count <= 0:
-            return
-        q, r = current.pos
-        cx, cy = axial_to_pixel(q, r, HEX)
+            if unit_id not in self._unit_label_cache:
+                self._unit_label_cache[unit_id] = {
+                    "name": arcade.Text(u.stack.unit_id, 0, 0, arcade.color.WHITE, 12),
+                    "count": arcade.Text(str(u.stack.count), 0, 0, arcade.color.YELLOW, 12)
+                }
+            
+            labels = self._unit_label_cache[unit_id]
+            name_label, count_label = labels["name"], labels["count"]
+
+            name_label.x = cx - 20
+            name_label.y = cy + 2
+            count_label.x = cx - 6
+            count_label.y = cy - 16
+
+            if count_label.text != str(u.stack.count):
+                count_label.text = str(u.stack.count)
+
+            name_label.draw()
+            count_label.draw()
+
+    def draw_selection(self, current: UnitOnBoard):
+        if not current or not current.is_alive(): return
+        cx, cy = axial_to_pixel(current.pos[0], current.pos[1], HEX)
         cx += self.origin[0]; cy += self.origin[1]
         pts = hex_corners(cx, cy, HEX-3)
-        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 3)
+        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 3.0)
 
     def draw_hover(self, hover_ax):
-        """Draw thin outline on hovered hex (only if in bounds)."""
-        if not hover_ax:
-            return
-        if not in_bounds(hover_ax, BOARD_W, BOARD_H):
-            return
-        q, r = hover_ax
-        cx, cy = axial_to_pixel(q, r, HEX)
+        if not hover_ax: return
+        cx, cy = axial_to_pixel(hover_ax[0], hover_ax[1], HEX)
         cx += self.origin[0]; cy += self.origin[1]
         pts = hex_corners(cx, cy, HEX-1)
-        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 2)
+        arcade.draw_polygon_outline(pts, arcade.color.GOLD, 2.0)
 
     def draw_turn_panel(self):
         cx, cy = TURN_PANEL_CX, TURN_PANEL_CY
@@ -95,7 +109,7 @@ class TacticsRenderer:
         left, bottom = cx - w/2, cy - h/2
         arcade.draw_lbwh_rectangle_filled(left, bottom, w, h, (20, 20, 30, 180))
         arcade.draw_lbwh_rectangle_outline(left, bottom, w, h, arcade.color.BLACK, 1)
-        arcade.draw_text("Turn order:", left + 5, bottom + h - 22, arcade.color.WHITE, 12)
+        arcade.Text("Turn order:", left + 5, bottom + h - 22, arcade.color.WHITE, 12).draw()
         x = 110
         for (label, side) in self.turn_preview[:6]:
             lw, lh = TURN_CARD_W, TURN_CARD_H
@@ -103,19 +117,18 @@ class TacticsRenderer:
             color = arcade.color.SKY_BLUE if side=="player" else arcade.color.PALE_VIOLET_RED
             arcade.draw_lbwh_rectangle_filled(left2, bottom2, lw, lh, (*color[:3], 160))
             arcade.draw_lbwh_rectangle_outline(left2, bottom2, lw, lh, arcade.color.BLACK, 1)
-            arcade.draw_text(label, left2 + 6, bottom2 + 9, arcade.color.WHITE, 10)
+            arcade.Text(label, left2 + 6, bottom2 + 9, arcade.color.WHITE, 10).draw()
             x += TURN_CARD_GAP
 
     def draw_info(self, text: str):
         self.info_text.text = text
         self.info_text.draw()
 
-    def draw_floaters(self, floaters):
+    def draw_floaters(self, floaters: List[Floater]):
         for f in floaters:
-            arcade.draw_text(f.text, f.x, f.y, arcade.color.ORANGE_RED, 12,
-                             anchor_x="center", anchor_y="center")
+            arcade.Text(f.text, f.x, f.y, arcade.color.ORANGE_RED, 12, anchor_x="center", anchor_y="center").draw()
 
-    def draw_all(self, state, info_text, turn_preview):
+    def draw_all(self, state: BattleState, info_text: str, turn_preview: list):
         self.turn_preview = turn_preview
         self.draw_grid()
         self.draw_obstacles(state.obstacles)
