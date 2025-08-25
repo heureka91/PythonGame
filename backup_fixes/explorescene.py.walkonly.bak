@@ -1,0 +1,129 @@
+
+import arcade
+from .mapgen import generate_dungeon
+
+TILE_SIZE = 16
+PLAYER_SPEED = 200
+
+# Nézet paraméterek
+CAMERA_ZOOM = 1.5      # nagyobb = közelebb
+CAMERA_LERP = 0.12     # 0..1, magasabb = gyorsabb követés
+
+class ExploreScene(arcade.View):
+    def __init__(self, window):
+        super().__init__(window)
+        # Dungeon: lentről felfelé rendezett szobákkal
+        self.rooms, self.corridors = generate_dungeon(100, 60, 15, 6, 12)
+        self.rooms = sorted(self.rooms, key=lambda r: r.center[1])
+
+        # Játékos és ellenfél
+        self.player = arcade.SpriteSolidColor(TILE_SIZE, TILE_SIZE, arcade.color.BLUE)
+        self.player.center_x, self.player.center_y = (
+            self.rooms[0].center[0] * TILE_SIZE,
+            self.rooms[0].center[1] * TILE_SIZE
+        )
+        self.player.target_x, self.player.target_y = self.player.center_x, self.player.center_y
+
+        self.enemy = arcade.SpriteSolidColor(TILE_SIZE, TILE_SIZE, arcade.color.RED)
+        self.enemy.center_x, self.enemy.center_y = (
+            self.rooms[-1].center[0] * TILE_SIZE,
+            self.rooms[-1].center[1] * TILE_SIZE
+        )
+        self.enemy_list = arcade.SpriteList()
+        self.enemy_list.append(self.enemy)
+
+        # Arcade 3.x: egyedi sprite-ot SpriteListen át rajzolunk
+        self.player_list = arcade.SpriteList()
+        self.player_list.append(self.player)
+
+        # Kamera (Arcade 3.x Camera2D: position = KÖZÉPPONT, nem bal-alsó!)
+        self.camera = arcade.camera.Camera2D()
+        self.camera.zoom = CAMERA_ZOOM
+        self.camera.position = (self.player.center_x, self.player.center_y)
+
+        # Világ-bounding box (pixelekben) a clamphez
+        all_tiles = list(self.rooms) + list(self.corridors)
+        min_tx = min(r.x for r in all_tiles)
+        min_ty = min(r.y for r in all_tiles)
+        max_tx = max(r.x + r.w for r in all_tiles)
+        max_ty = max(r.y + r.h for r in all_tiles)
+        self.world_min_x = min_tx * TILE_SIZE
+        self.world_min_y = min_ty * TILE_SIZE
+        self.world_max_x = max_tx * TILE_SIZE
+        self.world_max_y = max_ty * TILE_SIZE
+
+    def on_draw(self):
+        self.clear()
+        self.camera.use()
+
+        # Szobák + folyosók
+        for room in self.rooms + self.corridors:
+            left   = room.x * TILE_SIZE
+            right  = (room.x + room.w) * TILE_SIZE
+            bottom = room.y * TILE_SIZE
+            top    = (room.y + room.h) * TILE_SIZE
+            arcade.draw_lrbt_rectangle_filled(left, right, bottom, top, arcade.color.LIGHT_GRAY)
+
+        self.player_list.draw()
+        self.enemy_list.draw()
+
+    def on_update(self, delta_time: float):
+        # Játékos mozgatás a cél felé
+        dx = self.player.target_x - self.player.center_x
+        dy = self.player.target_y - self.player.center_y
+        dist = (dx*dx + dy*dy) ** 0.5
+        if dist > 5:
+            self.player.change_x = (dx / dist) * PLAYER_SPEED * delta_time
+            self.player.change_y = (dy / dist) * PLAYER_SPEED * delta_time
+        else:
+            self.player.change_x = 0
+            self.player.change_y = 0
+        self.player.center_x += self.player.change_x
+        self.player.center_y += self.player.change_y
+
+        # Ütközés → taktikába váltás
+        if arcade.check_for_collision_with_list(self.player, self.enemy_list):
+            print("ÜTKÖZÉS! Váltás taktikai módba...")
+            collided_enemy = self.enemy_list[0]
+            self.window.show_tactics_view(on_win_callback=lambda: self.on_battle_won(collided_enemy))
+
+        # Kamera követés: cél = játékos középpontja, clamp világhatárokra (zoom figyelembevétele!)
+        tx = self.player.center_x
+        ty = self.player.center_y
+
+        half_w = (self.window.width  / 2) / self.camera.zoom
+        half_h = (self.window.height / 2) / self.camera.zoom
+
+        min_cx = self.world_min_x + half_w
+        max_cx = self.world_max_x - half_w
+        min_cy = self.world_min_y + half_h
+        max_cy = self.world_max_y - half_h
+
+        # Ha a világ kisebb mint a képernyő valamelyik tengelyen, középre fogjuk
+        if min_cx > max_cx:
+            cx_target = (self.world_min_x + self.world_max_x) / 2
+        else:
+            cx_target = max(min_cx, min(tx, max_cx))
+
+        if min_cy > max_cy:
+            cy_target = (self.world_min_y + self.world_max_y) / 2
+        else:
+            cy_target = max(min_cy, min(ty, max_cy))
+
+        cx, cy = self.camera.position
+        self.camera.position = (
+            cx + (cx_target - cx) * CAMERA_LERP,
+            cy + (cy_target - cy) * CAMERA_LERP
+        )
+
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button == arcade.MOUSE_BUTTON_RIGHT:
+            # képernyő → világ: Camera2D.position a közép, ezért vonjuk ki a fél képernyőt és osszuk a zoommal
+            offset_x = self.camera.position[0] - (self.window.width  / 2) / self.camera.zoom
+            offset_y = self.camera.position[1] - (self.window.height / 2) / self.camera.zoom
+            self.player.target_x = offset_x + x / self.camera.zoom
+            self.player.target_y = offset_y + y / self.camera.zoom
+
+    def on_battle_won(self, defeated_enemy: arcade.Sprite):
+        print("GYŐZELEM! Ellenség eltávolítva.")
+        defeated_enemy.remove_from_sprite_lists()

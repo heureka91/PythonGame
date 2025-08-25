@@ -9,11 +9,12 @@ from ..io.save import load_state, save_state
 from .ai import take_turn  # import a fájl tetején
 
 class TacticsDemoScene(Scene):
-    def __init__(self, save_path: str, room_id: str):
+    def __init__(self, save_path: str, room_id: str, on_win=None):
         self.renderer = TacticsRenderer()
         self.save_path = save_path
         self.room_id = room_id
         self.state = None
+        self.on_win = on_win
         self._build_initial_state()
 
     # --- Init / spawn ---
@@ -95,6 +96,8 @@ class TacticsDemoScene(Scene):
         if not any(u.side=="enemy" for u in s.units):
             self._capture_and_save()
             self._info_text = "GYŐZELEM! (R újraindít)"
+            if self.on_win:
+                self.on_win()
             return
             return
         if not any(u.side=="player" for u in s.units):

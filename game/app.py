@@ -1,46 +1,34 @@
-import arcade, argparse, os
-from .config import WIDTH, HEIGHT
-from .tactics.controller import TacticsDemoScene
 
-class App(arcade.Window):
+import arcade
+import os
+from game.config import WIDTH, HEIGHT
+from game.tactics.view import TacticsView
+from game.explore.explorescene import ExploreScene
+
+class GameApp(arcade.Window):
     def __init__(self):
-        super().__init__(WIDTH, HEIGHT, "Dungeon RTS–RPG — Tactics Demo")
-        self.scene = None
-        arcade.set_background_color(arcade.color.DARK_SLATE_GRAY)
+        super().__init__(WIDTH, HEIGHT, "RTS-RPG Dungeon Hybrid")
+        self.explore_view = None
+        self.tactics_view = None
 
-    # Delegáljuk az eseményeket, de csak ha már van scene
-    def on_draw(self):
-        self.clear()
-        if self.scene:
-            self.scene.on_draw()
+    def setup(self):
+        # A jeleneteket itt hozzuk létre, miután az ablak kontextus már létezik
+        self.explore_view = ExploreScene(self)
+        # A taktikai nézetet majd csak akkor hozzuk létre, amikor kell
+        self.show_view(self.explore_view)
 
-    def on_update(self, dt):
-        if self.scene:
-            self.scene.on_update(dt)
-
-    def on_mouse_motion(self, x, y, dx, dy):
-        if self.scene:
-            self.scene.on_mouse_motion(x, y, dx, dy)
-
-    def on_mouse_press(self, x, y, button, modifiers):
-        if self.scene:
-            self.scene.on_mouse_press(x, y, button, modifiers)
-
-    def on_key_press(self, symbol, modifiers):
-        if self.scene:
-            self.scene.on_key_press(symbol, modifiers)
+    def show_tactics_view(self, on_win_callback):
+        
+        # A `room_id` és `save_path` most csak placeholder
+        save_path = "data/runtime/save.json"
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        
+        self.tactics_view = TacticsView(self, save_path=save_path, room_id="dungeon-room-1", on_win=on_win_callback)
+        self.show_view(self.tactics_view)
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--save", default=os.environ.get("SAVE_PATH", "data/runtime/save.json"))
-    parser.add_argument("--room-id", default=os.environ.get("ROOM_ID", "crypt-0"))
-    args = parser.parse_args()
-
-    # 1) Ablak létrehozása
-    app = App()
-    # 2) Scene csak ezután, így az Arcade Text már biztonságosan létrejön
-    app.scene = TacticsDemoScene(save_path=args.save, room_id=args.room_id)
-
+    window = GameApp()
+    window.setup()
     arcade.run()
 
 if __name__ == "__main__":
