@@ -1,8 +1,8 @@
 import arcade
 from typing import List, Tuple
 from .hex import axial_to_pixel, hex_corners, pixel_to_axial, axial_round, in_bounds
-from ..config import (, HEX, BOARD_W, BOARD_H
-    HEX, BOARD_W, BOARD_H, board_origin, grid_bbox,
+from ..config import (TILE_SIZE, HEX, BOARD_W, BOARD_H,
+    board_origin, grid_bbox,
     INFO_Y, TURN_PANEL_CX, TURN_PANEL_CY, TURN_PANEL_W, TURN_PANEL_H,
     TURN_CARD_W, TURN_CARD_H, TURN_CARD_GAP
 )

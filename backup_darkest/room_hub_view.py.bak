@@ -1,0 +1,67 @@
+import arcade
+from typing import Callable, List
+
+class RoomHubView(arcade.View):
+    """
+    Egyszerű szoba-hub menü. Visszatéréskor visszaállítja az ExploreScene-t.
+    """
+    def __init__(self, window: arcade.Window, title: str, options: List[str], on_pick: Callable[[str], None]):
+        super().__init__(window)
+        self.title = title
+        self.options = options
+        self.on_pick = on_pick
+        self._texts = []
+        self._build_ui()
+
+    def _build_ui(self):
+        self._texts.clear()
+        cx = self.window.width // 2
+        y = self.window.height - 120
+        self.title_text = arcade.Text(self.title, cx, y, arcade.color.WHITE, 24, anchor_x="center")
+        y -= 60
+        self._opt_boxes = []
+        for i, opt in enumerate(self.options, start=1):
+            label = f"[{i}] {opt}"
+            t = arcade.Text(label, cx, y, arcade.color.LIGHT_GRAY, 18, anchor_x="center")
+            self._texts.append(t)
+            # kattintási doboz
+            w, h = 360, 36
+            self._opt_boxes.append(((cx - w//2, y-18), (w, h), i-1))
+            y -= 40
+
+    def on_draw(self):
+        self.clear()
+        # háttér sötétítés
+        arcade.draw_rectangle_filled(self.window.width/2, self.window.height/2,
+                                     self.window.width, self.window.height,
+                                     (*arcade.color.BLACK, 180))
+        self.title_text.draw()
+        for t in self._texts: t.draw()
+
+    def _choose(self, idx: int):
+        if 0 <= idx < len(self.options):
+            choice = self.options[idx]
+            cb = self.on_pick
+            # vissza Explore-be, majd callback
+            from arcade import schedule, unschedule
+            def do():
+                # callback a választással
+                cb(choice)
+            self.window.show_view(self.window._explore_view_ref)
+            schedule(lambda dt: do(), 0)
+
+    def on_key_press(self, symbol, modifiers):
+        # 1..9
+        if arcade.key._1 <= symbol <= arcade.key._9:
+            idx = symbol - arcade.key._1
+            self._choose(idx)
+        if symbol in (arcade.key.ESCAPE, arcade.key.Q):
+            self.window.show_view(self.window._explore_view_ref)
+
+    def on_mouse_press(self, x:int, y:int, button:int, modifiers:int):
+        if button != arcade.MOUSE_BUTTON_LEFT: return
+        for (bl, size, idx) in self._opt_boxes:
+            (bx, by) = bl; (w,h) = size
+            if bx <= x <= bx+w and by <= y <= by+h:
+                self._choose(idx)
+                break
